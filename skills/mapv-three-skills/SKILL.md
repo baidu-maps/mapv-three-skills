@@ -74,7 +74,7 @@ MapV-Three 是基于 Three.js 的专业 3D 地图渲染引擎（@baidu/mapv-thre
 
 ### 3. 底图加载
 - [MapView底图系统](./references/mapview-bindmap.md) — MapView、QuadMap、影像瓦片提供者（Bing/OSM/XYZ/百度/天地图/WMS/WMTS）
-- [矢量瓦片、路况与地形](./references/vector-tile.md) — Mapbox矢量、百度矢量、GeoJSON矢量、**百度路况（BaiduTrafficTileProvider）、高精路况（HDTrafficTileProvider）**、Cesium地形、材质管理器。用户要求加载路况时查阅此文档
+- [矢量瓦片、路况与地形](./references/vector-tile.md) — Mapbox矢量、百度矢量、百度车道级矢量（含楼块 2D／3D 平滑切换 `buildingMode`）、GeoJSON矢量、**百度路况（BaiduTrafficTileProvider）、高精路况（HDTrafficTileProvider）**、Cesium地形、材质管理器。用户要求加载路况时查阅此文档
 
 ### 4. 3DTiles
 - [3DTiles加载与管理](./references/3dtiles.md) — 数据集与分组、构件查询／过滤／样式、多区域裁剪／压平、分块 3DGS 瓦片集、材质与元素管理器

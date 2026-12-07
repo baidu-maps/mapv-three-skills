@@ -179,8 +179,8 @@ const mapView = engine.add(new mapvthree.MapView({
 | `styleUrl` | `string` | `resourceBaseUrl + 'fs.json'` | 样式配置 JSON 地址 |
 | `indoorStyleUrl` | `string` | `resourceBaseUrl + 'indoor.json'` | 室内样式配置 JSON 地址 |
 | `resourceBaseUrl` | `string` | 内置个性化地图模板资源目录 | 样式、图标等静态资源基础 URL，以 `/` 结尾 |
-| `buildingMode` | `BuildingMode` | `original` | 室外普通楼块显示模式 |
-| `buildingOutline` | `boolean` | `true` | 平滑模式下是否绘制贴地楼块外框 |
+| `buildingMode` | `BuildingMode` | `'original'` | 室外普通楼块显示模式：`'original'` 保持原始楼高，`'smooth'` 随俯仰角在贴地和原始楼高之间过渡，见「楼块显示模式」 |
+| `buildingOutline` | `boolean` | `true` | `smooth` 模式下楼块贴地时是否按底图样式绘制外框 |
 | `theme` | `'day'\|'night'` | `'day'` | 日夜主题 |
 | `enableFeatureId` | `boolean` | `false` | 是否输出要素 ID 供拾取 |
 | `fill404Tiles` | `boolean` | `true` | 是否对 404 瓦片使用占位填充 |
@@ -191,6 +191,33 @@ const mapView = engine.add(new mapvthree.MapView({
 | `displayOptions.language` | `'local'\|'en'` | `'local'` | POI 文字语言，仅 `'en'` 优先英文名 |
 
 > `isOffline`、`staticUrl`、`projection`、`styleId`、`styleJson` 在车道级 provider 上不生效，不要传。离线部署直接给 `url`、`styleUrl`、`resourceBaseUrl` 即可；投影固定为 Web 墨卡托。`displayOptions.base`、`link`、`building`、`poi`、`flat` 同样不生效，这些是 `BaiduVectorTileProvider` 的参数。
+
+#### 楼块显示模式
+
+需要楼块在俯视时显示为平面、倾斜视角时立起为 3D（2D／3D 切换）时，把 `buildingMode` 设为 `mapvthree.BuildingMode.Smooth`。使用前先确认安装版本存在 `mapvthree.BuildingMode`。
+
+| 取值 | 行为 |
+|------|------|
+| `BuildingMode.Original`（`'original'`，默认） | 始终按原始楼高显示 |
+| `BuildingMode.Smooth`（`'smooth'`） | 楼高随地图俯仰角变化：0° 时贴地成平面，0°～30° 之间平滑升起，30° 及以上为原始楼高 |
+
+```javascript
+const provider = new mapvthree.BaiduLaneVectorTileProvider({
+    buildingMode: mapvthree.BuildingMode.Smooth,
+    buildingOutline: true,
+});
+const mapView = engine.add(new mapvthree.MapView({terrainProvider: null, vectorProvider: provider}));
+
+// 运行时切换，直接给属性赋值
+provider.buildingMode = mapvthree.BuildingMode.Original;
+provider.buildingOutline = false;
+```
+
+- 楼高由引擎按当前俯仰角自动计算，不需要业务监听视角；过渡区间固定为 0°～30°，没有可配置的参数。
+- 只作用于平面 Web 墨卡托地图上的室外普通楼块，室内建筑不受影响。
+- `buildingOutline` 只在 `smooth` 模式且俯仰角为 0°（楼块完全贴地）时生效。外框的颜色、线宽和透明度取自底图样式，样式里没有配置描边的楼块不画外框。
+- `buildingMode` 传入其他值一律按 `'original'` 处理；`buildingOutline` 只有 `true` 才开启。
+- 运行时从 `original` 切到 `smooth` 会清空瓦片缓存并重新解析，画面会重新加载一次；切回 `original` 不会。
 
 #### 方法
 
