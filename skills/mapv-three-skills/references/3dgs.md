@@ -2,7 +2,9 @@
 
 `GaussianSplat` 用于把 3DGS 数据放入 MapV-Three 地理场景。它接受资源 URL 或内存中的 `ArrayBuffer`，二者必须且只能提供一个。
 
-> `GaussianSplat` 当前只从完整包入口导出，`index.open.js` 不包含该类。使用前先确认安装版本存在 `mapvthree.GaussianSplat`。
+> `GaussianSplat` 自 2.0.97 起提供，当前完整包和开放版入口均有导出。使用前先确认安装版本存在 `mapvthree.GaussianSplat`。
+>
+> 按瓦片切分、需要 LOD 的 3DGS 数据集不走这个类，直接用 `Default3DTiles` 加载，见 [分块 3DGS 瓦片集](./3dtiles.md#分块-3dgs-瓦片集)。
 
 ## 快速开始
 
@@ -40,7 +42,7 @@ splat.addEventListener('error', event => {
 | `scale` | `number\|THREE.Vector3\|number[3]` | 局部缩放 |
 | `opacity` | `number`／`1` | 全局透明度，实际值限制在 `0～1` |
 
-格式通常由文件头和 URL 后缀识别。当前不支持 SPZ；发现 `.spz` 数据时先转换为 `.ply`、`.splat`、`.gltf` 或 `.glb`。内存加载 glTF 且包含外部文件时必须提供 `basePath`。
+格式通常由文件头和 URL 后缀识别。独立的 `.spz` 文件当前不支持，加载会直接抛错，需先转换为 `.ply`、`.splat`、`.gltf` 或 `.glb`。glTF/GLB 内嵌的 SPZ 压缩数据不受此限：带 `KHR_gaussian_splatting_compression_spz_2` 扩展的模型可以正常加载，解压依赖浏览器的 `DecompressionStream`。内存加载 glTF 且包含外部文件时必须提供 `basePath`。
 
 ## 动态控制
 
@@ -68,5 +70,6 @@ splat.setTransform({
 
 - 同时传 `url` 和 `data`，或二者都不传，会立即抛错。
 - 把普通点云 PLY 当作 3DGS PLY；文件必须包含解码器需要的 Gaussian 属性。
-- 使用 `.spz`；当前仅能识别并给出转换提示，不能渲染。
+- 使用独立的 `.spz` 文件；当前只识别格式并抛出转换提示，不能渲染。SPZ 只在 glTF/GLB 的 `KHR_gaussian_splatting_compression_spz_2` 扩展里可用。
+- 用 `GaussianSplat` 加载 3DGS 的 tileset.json；分块数据集应使用 `Default3DTiles`。
 - 等待不存在的 `splat.ready`；应监听 `loaded` 和 `error`。

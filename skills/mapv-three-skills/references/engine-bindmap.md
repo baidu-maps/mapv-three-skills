@@ -167,6 +167,23 @@ Engine 实例创建后，可通过以下属性访问内部子系统：
 | `removePrepareRenderListener(callback)` | `Function` | - | 移除准备阶段回调 |
 | `renderVideo(videoConfig)` | `VideoConfig` | `Promise` | 渲染视频 |
 
+#### 导出图片
+
+用代码导出当前画面时调用 `engine.rendering.toImage()`（方法在 `engine.rendering` 上，不在 `engine` 上）。它按指定倍率重新渲染一帧并返回 `Promise<Blob>`，导出后恢复原来的像素倍率。
+
+```javascript
+const blob = await engine.rendering.toImage({pixelRatio: 2, type: 'jpeg', quality: 0.9});
+const url = URL.createObjectURL(blob);
+```
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `pixelRatio` | `number` | `1` | 像素倍率，保持当前画面比例，值越大越清晰 |
+| `type` | `'png'\|'jpeg'` | `'png'` | 图片格式 |
+| `quality` | `number` | `0.92` | JPEG 质量，0～1，仅 `type` 为 `'jpeg'` 时生效 |
+
+只需要界面上的导出按钮时，开启 `widgets.exportImage.enabled` 即可。
+
 ### 视野控制（engine.map）
 
 | 方法 | 参数 | 返回值 | 说明 |

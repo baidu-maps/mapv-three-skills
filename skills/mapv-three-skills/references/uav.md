@@ -30,6 +30,7 @@ uav.start();
 | `speed` | number | `60 / 3.6` | 米／秒，必须大于 0 |
 | `loop` | string | `'pingpong'` | 往返；`once` 停在终点；`repeat` 跳回起点；`destroy` 完成后销毁 |
 | `turnDuration` | number | `2000` | 往返端点掉头时长，毫秒 |
+| `rotationInterpSpeed` | number | `0` | 机头转向响应系数，非负有限数。`0` 直接对齐航向；正数开启平滑，越大转得越快 |
 | `scale` | number／number[] | `1` | 正数缩放 |
 | `rotation`／`modelRotation` | number[] | `[0,0,0]` | 地理姿态／模型轴修正，弧度，分量顺序 `[roll, pitch, heading]`；飞行中姿态由航线计算，会覆盖 rotation |
 
@@ -44,15 +45,18 @@ await uav.updatePath([...path, [113.3590, 23.1265, 130]], {continueTolerance: 2}
 
 | 方法／属性 | 行为 |
 | --- | --- |
-| `start(options?)` | 从起点开始一轮；可覆盖 speed、loop、turnDuration，覆盖值会写回配置，之后各轮沿用 |
+| `start(options?)` | 从起点开始一轮；可覆盖 speed、loop、turnDuration、rotationInterpSpeed，覆盖值会写回配置，之后各轮沿用 |
 | `pause()`／`resume()` | 冻结／继续位移和掉头计时 |
+| `setRotationInterpSpeed(value)` | 运行中修改转向响应系数，下一帧生效，不改变航线、位置和进度；当前值读 `rotationInterpSpeed` |
 | `stop({reset:false})` | 默认保留位置并解除跟随；reset:true 回到起点 |
 | `setPath(path,{curve,signal}?)` | 替换路线，结束旧飞行及跟随，需重新 start；curve 不传时重置为 `'linear'`；不派发 pathchange／statechange |
-| `updatePath(path,options?)` | 提交完整新路线，尝试续飞；默认容差 2 米；options 还可同时改 speed、loop、turnDuration、curve、signal，curve 不传时沿用原曲线 |
+| `updatePath(path,options?)` | 提交完整新路线，尝试续飞；默认容差 2 米；options 还可同时改 speed、loop、turnDuration、rotationInterpSpeed、curve、signal，curve 不传时沿用原曲线 |
 | `getPath()` | 实际采样路径副本，不是渲染对象 |
 | `setTransform({point,rotation,scale})` | 静态变换；飞行或暂停时改位置／姿态需先停止 |
 | `ready` | Promise，模型加载完成后 resolve；加载失败或对象销毁时 reject。`start`、`follow`、`enableViewShed` 都要求已 `engine.add` 且 ready |
 | `state`、`point`、`speed`、`runId` | 当前状态（idle／running／turning／paused／stopped／completed）、坐标、速度、飞行轮次 |
+
+`rotationInterpSpeed` 只平滑机头朝向，不改变飞行路径、速度和距离采样；机头按 `1 - e^(-k·t)`（t 为秒）逼近航向，与帧率无关。第一、第三人称跟随使用平滑后的朝向。往返端点的掉头仍由 `turnDuration` 控制。
 
 `updatePath()` 能衔接时保留进度、方向、暂停状态及跟随；不能衔接时从新路径起点处理。未启动／主动停止／暂停的飞机不会因为更新路径自动起飞，但 `loop:'once'` 已完成（completed）的飞机在更新后会自动起飞并开启新的 runId。平滑曲线新增节点可能改变原线形，不能只按数组前缀判断能否续飞。
 
@@ -105,6 +109,7 @@ console.log(routeObject, fleet.get('001').getPath());
 | --- | --- |
 | `addOrUpdate(data,{signal}?)` | 按 ID 新增或部分更新，返回 Promise<UAV>；完成路径去重时返回 undefined |
 | `setDrones(list,{signal}?)` | 全量名单同步，成功后移除缺席成员；空数组清空，新成员需显式 start |
+| `setData(list,{signal}?)` | `setDrones` 的别名，行为完全相同 |
 | `get(id)`、`getIds()`、`size` | 查询成员、ID 和数量 |
 | `start/pause/resume/stop(id,...)` | 单机控制 |
 | `startAll/pauseAll/resumeAll/stopAll(...)` | 批量控制 |
@@ -114,6 +119,8 @@ console.log(routeObject, fleet.get('001').getPath());
 | `clearCompleted(id?)` | 清指定／全部已完成路径记录 |
 
 ID 支持非空字符串和非负安全整数，数字 `1` 与字符串 `'1'` 区分。已有成员更换模型需要移除再添加。新增和动态改线都传完整航点数组。
+
+机队构造参数里的 speed、loop、turnDuration、rotationInterpSpeed、curve 是成员默认值；成员可在 `addOrUpdate`／`setDrones` 的数据里按 ID 覆盖，例如 `fleet.addOrUpdate({id: '001', rotationInterpSpeed: 4})`。
 
 `setDrones` 不适合只含变化目标的增量消息，否则会删除未列出的成员。失败时不执行名单外删除，但已成功更新的成员保留，不承诺事务回滚。相同 ID 的并发有效更新以最新请求为准；连续全量同步取消前一轮。
 
@@ -169,11 +176,41 @@ fleet.addEventListener('labelexpired', event => console.log(event.id, event.titl
 fleet.hideLabels('001');
 ```
 
-构造时可配置 `labels:{duration,fade,maxDistance,collision,offset,style}`。duration 默认 0 常驻，须非负；fade 默认 0.2 秒，淡入、淡出都计入总时长，各不超过总时长一半；maxDistance 是相机到飞机的最大显示距离（正米数），默认 null 不限；collision 默认 false，true 时机队标签之间互相避让（不是飞机碰撞检测）；offset 是标签沿竖直方向的高度偏移米数，可为负，默认 0。style 只接受 Label 的文本／图标样式字段，未知字段会报错；`style.icon` 设默认图标地址，`iconWidth`／`iconHeight` 默认 40，按有无图标和文字自动选择文字、图标或图文类型。
+构造时可配置 `labels:{duration,fade,maxDistance,collision,offset,style,renderer,card}`，后两项见下方「DOM 告警卡片」。duration 默认 0 常驻，须非负；fade 默认 0.2 秒，淡入、淡出都计入总时长，各不超过总时长一半；maxDistance 是相机到飞机的最大显示距离（正米数），默认 null 不限；collision 默认 false，true 时机队标签之间互相避让（不是飞机碰撞检测）；offset 是标签沿竖直方向的高度偏移米数，可为负，默认 0。style 只接受 Label 的文本／图标样式字段，未知字段会报错；`style.icon` 设默认图标地址，`iconWidth`／`iconHeight` 默认 40，按有无图标和文字自动选择文字、图标或图文类型。
 
 showLabels 每项可含 id 或 ids（数组／'all'，二者只能选一）、type、title、content、color、duration、icon。类型为 info／warning／error，可用 color 覆盖（CSS 颜色或 RGB(A) 数组）。icon 省略继承默认图标，null 取消图标；既无图标又无非空文字时，该机的标签被清除，不计时也不触发到期事件。每机一条，重复 show 替换并重新计时；ids:'all' 只作用于当前成员。`hideLabels()` 不传参隐藏全部，传入不存在的 id 抛 `NOT_FOUND`。
 
 `setLabelOptions` 中 duration／fade 只作用于之后的显示；style、maxDistance、collision、offset 立即生效，不重新计时。自然到期触发 labelexpired，手动隐藏／删除不触发；事件不代表风险解除。`labelDataSource` 是临时标签专用源，独立于常驻 `dataSource`。
+
+### DOM 告警卡片
+
+限时标签默认用批量图文渲染（`renderer: 'label'`）。需要标题／正文分区、类型色描边和圆角背景的告警卡片时，改用 `renderer: 'dom'`，其余用法（`showLabels`、按 ID 更新、到期、淡入淡出、`maxDistance`、`collision`）不变。常驻名称标签仍用上面的 `dataSource` 方式，不受影响。
+
+```javascript
+const fleet = engine.add(new mapvthree.UAVFleet({
+    url: '/models/uav.glb',
+    labels: {renderer: 'dom', duration: 5, collision: true, card: {size: [260, 96]}},
+}));
+fleet.showLabels([{id: '001', type: 'warning', title: '低电量', content: '剩余电量 18%\n建议返航'}]);
+```
+
+| `labels.card` 字段 | 默认值 | 含义 |
+| --- | --- | --- |
+| `size` | `[240, 90]` | 卡片固定宽高，正有限像素数 |
+| `titleFontSize` | `14` | 标题字号（粗体），正有限像素数 |
+| `contentFontSize` | `12` | 正文字号，正有限像素数；正文支持 `\n` 换行，超出卡片高度的部分被裁掉 |
+| `backgroundOpacity` | `0.6` | 背景不透明度，0～1，不影响描边和文字 |
+| `backgroundTint` | `0.25` | 深色背景混入类型色的比例，0～1 |
+| `outlineWidth` | `2` | 描边宽度，非负有限像素数 |
+| `cornerRadius` | `6` | 圆角半径，非负有限像素数 |
+
+`renderer` 只接受 `'label'` 或 `'dom'`，`card` 出现表外字段会抛错；二者都可通过 `setLabelOptions` 部分更新。DOM 模式的注意点：
+
+- 描边和分隔线颜色取 `type` 对应的类型色（info `#1677ff`、warning `#faad14`、error `#ff4d4f`），可用单条的 `color` 覆盖；`style.textFillStyle` 不参与。
+- `labels.style` 只有 `textOffset`、`opacity`、`icon` 生效，字号改用 `card` 配置。
+- 标题和正文按纯文本写入，不解析 HTML；卡片不响应鼠标事件。
+- 卡片是屏幕上的 DOM 元素，不被建筑等三维物体遮挡；第一人称跟随的那架飞机不显示卡片。
+- `collision: true` 时按卡片矩形避让，近处的卡片优先显示。
 
 ## 事件与释放
 

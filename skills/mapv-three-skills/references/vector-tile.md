@@ -92,7 +92,7 @@ const mapView = engine.add(new mapvthree.MapView({
 用户选择在线后，检查项目中是否已配置 `BaiduMapConfig.ak`，如果没有则提醒用户添加实际 AK。
 用户选择离线后，让用户提供离线服务器地址（url）和静态资源地址（staticUrl）。
 
-> **注意**：在线模式下必须先配置 `BaiduMapConfig.ak`。离线模式（`isOffline: true`）不需要 AK。BaiduLaneVectorTileProvider 不需要 AK，但**必须提供 `url` 参数**（瓦片服务地址），没有内置默认地址。如果用户没有提供 url，必须询问用户的瓦片服务地址。
+> **注意**：在线模式下必须先配置 `BaiduMapConfig.ak`。离线模式（`isOffline: true`）不需要 AK。`BaiduLaneVectorTileProvider` 没有 `isOffline` 参数：不传 `url` 时走百度在线接口、需要 `ak`；离线部署必须自己提供 `url`、`styleUrl` 和 `resourceBaseUrl`，用户没给就问清楚。
 
 ```javascript
 // 在线模式 - 必须先设置百度地图 AK
@@ -122,6 +122,8 @@ const mapView = engine.add(new mapvthree.MapView({
 | `ak` | `string` | `BaiduMapConfig.ak` | 百度地图 API 密钥 |
 | `styleId` | `string` | - | 百度个性化地图样式 ID |
 | `styleJson` | `string` | - | 百度个性化地图样式 JSON |
+| `styleUrl` | `string` | - | 个性化样式文件地址，内容为样式接口返回的 response。设置后不再请求样式接口，优先级高于 `styleId`／`styleJson` |
+| `styleMerge` | `boolean` | `false` | 个性化样式是否走增量下发：接口只返回被修改过的样式，前端与基础样式合并。`styleUrl` 存的是增量样式时必须同时开启，否则样式不完整 |
 | `isOffline` | `boolean` | `false` | 是否为离线 DuGIS 模式 |
 | `url` | `string` | - | 离线模式下的瓦片服务器地址 |
 | `staticUrl` | `string` | - | 离线模式下的静态资源地址 |
@@ -132,13 +134,26 @@ const mapView = engine.add(new mapvthree.MapView({
 | `displayOptions.building` | `boolean` | `true` | 是否显示 3D 建筑 |
 | `displayOptions.poi` | `boolean` | `true` | 是否显示 POI |
 | `displayOptions.flat` | `boolean` | `true` | 是否压平显示 |
-| `placeholderColor` | `Color` | - | 占位符颜色 |
+| `placeholderColor` | `Color` | 样式陆地色 | 瓦片加载完成前的占位底板色 |
+
+#### 方法
+
+| 方法 | 说明 |
+|------|------|
+| `setMapStyle(config)` | 运行时切换个性化样式，返回 `Promise<void>`。`config` 支持 `{styleId, styleJson, styleUrl, featureStyles, merge}`，取用顺序为 `styleUrl`、`featureStyles`、`styleId`／`styleJson`；`merge` 控制是否增量下发，不传沿用构造时的 `styleMerge`。拿不到有效样式时保留当前样式 |
+
+```javascript
+// 读取本地保存的全量样式文件，不请求样式接口
+await provider.setMapStyle({styleUrl: '/styles/custom_style.json'});
+```
+
+个性化样式里配置的图标染色、亮度和饱和度随样式数据自动生效，百度矢量和车道级 provider 都没有对应的构造参数，不要自行添加。
 
 ---
 
 ### BaiduLaneVectorTileProvider
 
-百度车道级矢量瓦片提供者，加载百度地图的车道级矢量瓦片数据（PBF 格式），渲染精细道路结构。支持室内建筑多楼层渲染、POI 标签、AOI 区域标注和自定义样式。无需 AK，但 **必须配置 `url`**（瓦片服务地址），否则无法加载任何数据。
+百度车道级矢量瓦片提供者，加载百度地图的车道级矢量瓦片数据（PBF 格式），渲染精细道路结构。支持室内建筑多楼层渲染、POI 标签、AOI 区域标注和自定义样式。不传 `url` 时走百度在线接口，此时必须配置 `ak`；离线部署需要自己提供 `url`、`styleUrl` 和 `resourceBaseUrl`。
 
 ```javascript
 const mapView = engine.add(new mapvthree.MapView({
@@ -147,9 +162,8 @@ const mapView = engine.add(new mapvthree.MapView({
         url: 'https://your-tile-server/xyz/{z}/{x}/{y}.pbf',
         styleUrl: 'https://your-server/assets/map/style/fs.json',
         displayOptions: {
-            poi: true,
-            building: true,
-            flat: false,
+            catalogs: [],
+            roadArrow: true,
         },
     }),
 }));
@@ -159,40 +173,40 @@ const mapView = engine.add(new mapvthree.MapView({
 
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `url` | `string` | **必填** | 瓦片服务地址，支持 `{z}`、`{x}`、`{y}`、`{reverseY}` 占位符。没有内置默认地址，不配置则无法加载 |
-| `styleUrl` | `string` | 内置路径 | 样式配置 JSON 文件 URL |
-| `indoorStyleUrl` | `string` | 内置路径 | 室内样式配置 JSON 文件 URL |
-| `resourceBaseUrl` | `string` | - | 静态资源（图标、样式等）基础 URL |
-| `isOffline` | `boolean` | `false` | 是否为离线 DuGIS 模式 |
-| `staticUrl` | `string` | - | 离线模式下的静态资源服务器地址 |
-| `projection` | `string` | `'EPSG:3857'` | 离线模式下的投影方式 |
-| `styleId` | `string` | - | 百度个性化地图样式 ID |
-| `styleJson` | `string` | - | 百度个性化地图样式 JSON |
+| `url` | `string` | 百度在线 `js_pb_tile` 地址 | 瓦片地址，支持 `{z}`、`{x}`、`{y}`、`{reverseY}`、`{blockid}` 占位符；不传时走在线接口，此时必须配置 `ak` |
+| `ak` | `string` | `BaiduMapConfig.ak` | 仅在使用默认在线接口时拼进请求参数 |
+| `tileFormat` | `'raw'\|'pbTile'` | 按 URL 自动判断 | `pbTile` 表示响应外层多一层壳（手机端 pb_tile、js_pb_tile） |
+| `styleUrl` | `string` | `resourceBaseUrl + 'fs.json'` | 样式配置 JSON 地址 |
+| `indoorStyleUrl` | `string` | `resourceBaseUrl + 'indoor.json'` | 室内样式配置 JSON 地址 |
+| `resourceBaseUrl` | `string` | 内置个性化地图模板资源目录 | 样式、图标等静态资源基础 URL，以 `/` 结尾 |
+| `buildingMode` | `BuildingMode` | `original` | 室外普通楼块显示模式 |
+| `buildingOutline` | `boolean` | `true` | 平滑模式下是否绘制贴地楼块外框 |
+| `theme` | `'day'\|'night'` | `'day'` | 日夜主题 |
+| `enableFeatureId` | `boolean` | `false` | 是否输出要素 ID 供拾取 |
 | `fill404Tiles` | `boolean` | `true` | 是否对 404 瓦片使用占位填充 |
-| `placeholderColor` | `Color` | - | 占位符颜色 |
-| `displayOptions.base` | `boolean` | `true` | 是否显示基础面 |
-| `displayOptions.link` | `boolean` | `true` | 是否显示道路 |
-| `displayOptions.building` | `boolean` | `true` | 是否显示 3D 建筑物 |
-| `displayOptions.poi` | `boolean` | `true` | 是否显示 POI 标注 |
-| `displayOptions.flat` | `boolean` | `true` | 是否压平显示 |
+| `placeholderColor` | `Color` | 样式陆地色 | 瓦片加载完成前的占位底板色 |
 | `displayOptions.catalogs` | `number[]` | `[]` | 只显示指定 catalog 类型的要素，为空不过滤 |
+| `displayOptions.roadArrow` | `boolean` | `true` | 是否绘制沿路箭头 |
+| `displayOptions.lineCap` | `'butt'\|'round'` | - | 道路线端点样式 |
+| `displayOptions.language` | `'local'\|'en'` | `'local'` | POI 文字语言，仅 `'en'` 优先英文名 |
+
+> `isOffline`、`staticUrl`、`projection`、`styleId`、`styleJson` 在车道级 provider 上不生效，不要传。离线部署直接给 `url`、`styleUrl`、`resourceBaseUrl` 即可；投影固定为 Web 墨卡托。`displayOptions.base`、`link`、`building`、`poi`、`flat` 同样不生效，这些是 `BaiduVectorTileProvider` 的参数。
 
 #### 方法
 
 | 方法 | 说明 |
 |------|------|
-| `setMapStyle(config)` | 设置个性化地图样式。`config.styleId` 或 `config.styleJson` |
+| `setMapStyle(config)` | 运行时切换样式，返回 `Promise<boolean>`。`config` 支持 `{styleUrl, featureStyles, indoorFeatureStyles, theme}`：`styleUrl` 优先，其次是直接传入的 `featureStyles`；成功返回 `true`，失败或被更新的切换覆盖返回 `false` |
 
-#### 离线模式示例
+#### 离线部署示例
 
 ```javascript
 const mapView = engine.add(new mapvthree.MapView({
     terrainProvider: null,
     vectorProvider: new mapvthree.BaiduLaneVectorTileProvider({
-        isOffline: true,
-        url: 'http://dugis-server/xyz/{z}/{x}/{y}.pbf',
-        styleUrl: 'http://dugis-server/assets/style/fs.json',
-        resourceBaseUrl: 'http://dugis-server/assets/map/style/',
+        url: 'http://your-server/xyz/{z}/{x}/{y}.pbf',
+        styleUrl: 'http://your-server/assets/style/fs.json',
+        resourceBaseUrl: 'http://your-server/assets/map/style/',
     }),
 }));
 ```

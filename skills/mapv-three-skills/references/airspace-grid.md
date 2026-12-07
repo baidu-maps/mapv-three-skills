@@ -10,6 +10,7 @@
 | 显示维度 | 三维；另有独立二维编码工具 | dimension:2 或 3，默认 3 |
 | 高度域 | [-512,15872) 米，层厚 16384／2^heightLevel 米（h=10 为 16 米） | 固定高度域约 [-6302 km, 528680 km)，与层级无关；层厚随层级变细，近地面 L1 约 457 km、L7 约 7.7 m |
 | 多边形占格 | `setPolygon()`，需 SDK 提供该实例方法 | `setPolygon()` |
+| 在现有网格内按多边形查询 | `queryPolygon()`，需 SDK 提供该实例方法 | 暂无 |
 | 航线穿格 | 暂无专用入口 | `setPath()` |
 
 各级水平格尺寸（经差×纬差，数值来自源码刻度表）：
@@ -79,6 +80,7 @@ BeiDouGrid 使用相同区域边界，把 planeLevel／heightLevel 改为 level�
 | --- | --- |
 | `createGrid(options,{signal}?)` | 异步创建，成功后替换原显示；可用 AbortSignal 取消 |
 | `setPolygon(rings, options)` | 按多边形构建并显示完整格子，返回占用编码 `cellIds`。取消信号传入 `options.signal`。 |
+| `queryPolygon(rings, options?)` | 仅 UAVGrid。在当前网格内查询与多边形相交的编码，不改变显示，见「在现有网格内查询」。 |
 | `setGlobalStyle(style)` | 修改整体线框、外表面和选择样式 |
 | `setCellStyles(groups,{mode:'merge'}?)` | groups 每项为 ids 数组及单格样式 |
 | `clearCellStyles(ids?)` | 清指定编码样式；省略清全部 |
@@ -249,6 +251,29 @@ console.log(coverage.cellIds);
 ```
 
 两种网格都支持凹多边形和合法孔洞。水平上有正面积重叠才计入，完全位于洞内或仅触边、触角的格子会排除。返回完整格子，边缘格可能伸出区域。单次调用接收一个 Polygon，所有环合计最多 4096 个顶点。自交环、非法孔洞、MultiPolygon 和跨日界线区域会被拒绝。成功后，该实例停止跟随并用本次结果替换显示。
+
+### 在现有网格内查询
+
+`setPolygon()` 会用结果替换显示。已经有一片网格（`createGrid`、`setPolygon` 或跟随生成的均可），只想知道其中哪些格子落在某个区域内并单独着色时，使用 `UAVGrid.queryPolygon()`。它只查询，不重建，当前精度、选择、单格样式和跟随状态都保持不变。`BeiDouGrid` 暂无此方法；调用前可用 `typeof grid.queryPolygon === 'function'` 确认。
+
+```javascript
+const grid = engine.add(new mapvthree.UAVGrid());
+await grid.createGrid({
+    west: 113.353, south: 23.123, east: 113.357, north: 23.127,
+    bottomHeight: 0, topHeight: 160, planeLevel: 11, heightLevel: 10,
+});
+const hit = await grid.queryPolygon(rings, {bottomHeight: 50, topHeight: 120});
+grid.setCellStyles([{ids: hit.cellIds, fillColor: '#ff664f', fillOpacity: 0.5}]);
+```
+
+| 项 | 说明 |
+| --- | --- |
+| `rings` | 与 `setPolygon()` 相同的闭合环结构，首环为外边界，其余为孔洞 |
+| `options.bottomHeight`／`topHeight` | 可选的椭球高范围（米），须为有限数且下限小于上限；省略时取当前网格的全部高度层 |
+| `options.signal` | `AbortSignal`，取消本次查询 |
+| 返回值 | `Promise<{cellIds, cellCount, revision}>`，编码只来自当前网格，层级沿用当前布局，不能另行指定 |
+
+尚未创建网格或未加入引擎时抛 `INVALID_STATE`。取消时抛 `CANCELLED`（`error.name` 为 `AbortError`）。查询期间网格被重建（含跟随模式的后台重建）时抛 `SUPERSEDED`，需要用新网格重新查询。着色数量受 `maxStyledCells` 预算限制，构建进行中调用 `setCellStyles` 仍会抛 `BUSY`。
 
 ## 预算、事件和清理
 

@@ -1056,6 +1056,34 @@ tiles.enableFlatten = true;
 
 ---
 
+## 分块 3DGS 瓦片集
+
+`Default3DTiles` 可以直接加载按瓦片切分的 3D Gaussian Splatting 数据，并按 LOD 选片，不需要额外的类或开关。单个 3DGS 文件使用 [GaussianSplat](./3dgs.md)，两者入口不同，不能互相替代。
+
+```javascript
+const tiles = engine.add(new mapvthree.Default3DTiles({
+    url: 'https://example.com/splat/tileset.json',
+    errorTarget: 16,
+}));
+tiles.addEventListener('error', event => console.error(event.error));
+```
+
+数据须同时满足以下条件，否则会被当作普通 glTF 网格加载：
+
+- tileset.json 顶层声明 `extensions['3DTILES_content_gltf'].extensionsRequired`，其中包含 `KHR_gaussian_splatting`。只写在 `extensionsUsed` 里不会被识别。外部子 tileset 没有声明 `3DTILES_content_gltf` 时沿用父瓦片集的判定。
+- 瓦片内容为 `.gltf` 或 `.glb`，高斯数据使用显式属性（位置、旋转、缩放、不透明度和零阶球谐），或使用 `KHR_gaussian_splatting_compression_spz_2` 压缩（gzip SPZ v2／v3）。同一瓦片的多个 `contents` 也支持。
+- 使用 SPZ 压缩时，浏览器需要支持 `DecompressionStream`。
+
+行为和限制：
+
+- 同一瓦片集当前选中的瓦片合并为一个批次绘制和排序，选中集合变化时重建。
+- 颜色目前只使用零阶球谐，没有随视角变化的高光；排序在主线程执行，点数越多每帧开销越大。
+- 选中的高斯点总数超过 GPU 单批容量（由设备最大纹理尺寸决定）时不绘制，并在瓦片集上派发 `error` 事件。此时增大 `errorTarget`，减少同时选中的瓦片。
+- `visible` 为 `false` 时停止绘制和排序。
+- 材质管理器、构件查询与样式、裁剪压平和射线拾取都面向网格，没有针对高斯点适配，不要对 3DGS 瓦片集使用。
+
+---
+
 ## 注意事项
 
 1. **errorTarget 参数调优**：`errorTarget` 值越小加载的瓦片精度越高，但同时加载量和内存消耗也越大。建议远景用 64，近景用 16。

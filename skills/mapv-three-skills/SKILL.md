@@ -54,6 +54,7 @@ MapV-Three 是基于 Three.js 的专业 3D 地图渲染引擎（@baidu/mapv-thre
 | 实时推送无人机位置、远处标记与近处模型切换 | [Twin](./references/twin.md) | 将遥测映射到 Twin.push；不要用替换 path 冒充实时遥测 |
 | 民航／北斗编码、空域分层、跟随相机网格 | [空域网格](./references/airspace-grid.md) | 先确认编码体系，两种编码不可混用 |
 | 按禁飞区、限飞区的多边形和上下限高度计算占用网格 | [多边形占格](./references/airspace-grid.md#多边形占格) | 按业务所需的编码体系选择网格类，民航分别指定水平和高度层级，北斗使用单一层级 |
+| 在已显示的民航网格里找出某区域覆盖的格子并着色 | [在现有网格内查询](./references/airspace-grid.md#在现有网格内查询) | 用 `UAVGrid.queryPolygon()`，只查询不重建；需要按区域重新生成网格才用 `setPolygon()` |
 | 风速风向、拖尾箭头、流线、OpenFOAM | [风场与 CFD](./references/wind-field.md) | 浏览器使用 WindField；原始 CFD 用配套工具预处理 |
 | 视频融合、WebRTC／RTSP、定标与工作台 | [视频融合与定标](./references/video-fusion.md) | 点对定标无需额外 receiver；RTSP 先在服务端转换为 WHEP/WebRTC |
 | 独立相机巡航／独立航路管道 | [Tracker](./references/tracker.md)／[Polyline 与 TubeLine](./references/polyline-wall.md) | 复用通用组件，不另建重复控制器 |
@@ -64,7 +65,7 @@ MapV-Three 是基于 Three.js 的专业 3D 地图渲染引擎（@baidu/mapv-thre
 - [项目搭建指南](./references/project-setup.md) — npm安装、离线部署、环境配置、项目结构
 
 ### 1. 引擎核心
-- [引擎初始化与地图绑定](./references/engine-bindmap.md) — Engine构造函数、配置项、视野控制、生命周期
+- [引擎初始化与地图绑定](./references/engine-bindmap.md) — Engine构造函数、配置项、视野控制、导出图片、生命周期
 
 ### 2. 天空与天气
 - [天空环境系统](./references/sky-environment.md) — EmptySky、DefaultSky、HazeSky、StaticSky、CustomStaticSky、VerticalGradientSky、DynamicSky、PhysicalSky
@@ -76,7 +77,7 @@ MapV-Three 是基于 Three.js 的专业 3D 地图渲染引擎（@baidu/mapv-thre
 - [矢量瓦片、路况与地形](./references/vector-tile.md) — Mapbox矢量、百度矢量、GeoJSON矢量、**百度路况（BaiduTrafficTileProvider）、高精路况（HDTrafficTileProvider）**、Cesium地形、材质管理器。用户要求加载路况时查阅此文档
 
 ### 4. 3DTiles
-- [3DTiles加载与管理](./references/3dtiles.md) — 数据集与分组、构件查询／过滤／样式、多区域裁剪／压平、材质与元素管理器
+- [3DTiles加载与管理](./references/3dtiles.md) — 数据集与分组、构件查询／过滤／样式、多区域裁剪／压平、分块 3DGS 瓦片集、材质与元素管理器
 
 ### 5. 可视化组件
 - [SimplePoint 简单点](./references/simple-point.md) — 基础散点、数据驱动颜色/大小、自定义形状
@@ -89,7 +90,7 @@ MapV-Three 是基于 Three.js 的专业 3D 地图渲染引擎（@baidu/mapv-thre
 
 ### 6. 模型与资产
 - [模型加载](./references/model-loading.md) — SimpleModel、AnimationModel、LODModel、GLTFScene、GeoInstancedMesh、InstancedModel、DynamicInstancedMesh
-- [3D Gaussian Splatting](./references/3dgs.md) — GaussianSplat、PLY／SPLAT／glTF／GLB、地理定位、变换和加载事件
+- [3D Gaussian Splatting](./references/3dgs.md) — GaussianSplat 加载单个 PLY／SPLAT／glTF／GLB（含 glTF 内嵌 SPZ 压缩，不支持独立 `.spz`）、地理定位、变换和加载事件；带 tileset.json 的分块数据集查阅 `3dtiles.md`
 - [AssetsScene 资产场景](./references/assets-scene.md) — 资产平台对接、设备加载/添加/编辑/删除、巡游、设备查询与显隐控制
 - [设备状态控制](./references/device-control.md) — 情报板文字、信号灯、路灯、风机、卷帘门、升降杆、防火门等 8 种设备操作
 
@@ -119,8 +120,8 @@ MapV-Three 是基于 Three.js 的专业 3D 地图渲染引擎（@baidu/mapv-thre
 - [覆盖物与弹窗](./references/overlay-popup.md) — DOMOverlay、Popup、Marker、GroundOverlay、事件系统
 
 ### 14. 低空数字孪生
-- [无人机与机队](./references/uav.md) — UAV、UAVFleet、航线托管、第一／第三人称、机载视域、共享数据和限时标签
-- [空域网格](./references/airspace-grid.md) 支持民航与北斗编码、多边形占格、分层、风险着色、相机及目标跟随。
+- [无人机与机队](./references/uav.md) — UAV、UAVFleet、航线托管、机头平滑转向、第一／第三人称、机载视域、共享数据、限时标签和 DOM 告警卡片
+- [空域网格](./references/airspace-grid.md) 支持民航与北斗编码、多边形占格、现有网格内按多边形查询、分层、风险着色、相机及目标跟随。
 - [风场、流线与 CFD](./references/wind-field.md) — WindField 数据、时间轴、粒子拖尾、流线与 OpenFOAM 后处理
 - [视频融合、接流与定标](./references/video-fusion.md) — VideoFusion、VideoStream、WHEP/WebRTC、关键帧定标与 VideoCalibrationEditor
 
